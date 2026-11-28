@@ -1,0 +1,1173 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transcribe</title>
+  <style>
+    :root {
+      --bg: #f6f6f4; --card: #ffffff; --fg: #1d1d1f; --muted: #6b6b72;
+      --line: #dcdcd7; --accent: #2f6fed; --ok: #1f9d55; --bad: #c9302c; --warn: #b7791f;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #121214; --card: #1b1b1f; --fg: #ececef; --muted: #9a9aa3;
+        --line: #2c2c31; --accent: #6ea0ff; --ok: #4cc27d; --bad: #ff6b66; --warn: #f0b44c;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #121214; --card: #1b1b1f; --fg: #ececef; --muted: #9a9aa3;
+      --line: #2c2c31; --accent: #6ea0ff; --ok: #4cc27d; --bad: #ff6b66; --warn: #f0b44c;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, -apple-system, sans-serif; }
+    main { max-width: 1180px; margin: 0 auto; padding: 8px 16px 48px; }
+    button, select, input, textarea { font: inherit; color: inherit; }
+    [hidden] { display: none !important; } /* author display rules (.btn, video…) must not defeat hidden */
+    .muted { color: var(--muted); font-size: .9rem; }
+    .error { color: var(--bad); margin: 10px 0 0; }
+    .row { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .spacer { flex: 1; }
+
+    /* one button style and one height for every action */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 16px;
+      border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg);
+      font-size: .95rem; line-height: 1; text-decoration: none; white-space: nowrap; cursor: pointer;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 0 30px; }
+    .btn[aria-pressed="false"] { opacity: .65; }
+    .btn small { font-size: .8rem; font-weight: 400; opacity: .85; margin-left: 8px; }
+    .btn:disabled, [aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
+    .btn:disabled:hover, .btn[aria-disabled="true"]:hover { border-color: var(--line); }
+    .btn.primary[aria-disabled="true"]:hover { border-color: var(--accent); }
+    select, input[type="url"], textarea {
+      background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0 12px;
+    }
+    select, input[type="url"] { height: 40px; }
+    input[type="url"] { flex: 1 1 320px; min-width: 0; }
+    textarea { display: block; width: 100%; padding: 9px 12px; resize: vertical; min-height: 9.5em; }
+    textarea.streaming { color: var(--muted); background: color-mix(in srgb, var(--card) 65%, var(--line)); }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
+
+    /* sections, in the order you use them */
+    .block {
+      scroll-margin-top: 16px; margin-top: 16px; padding: 14px 16px 16px;
+      border: 1px solid var(--line); border-radius: 14px; transition: opacity .3s, box-shadow .3s, border-color .3s;
+    }
+    .block h2 { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; margin: 0 0 10px; }
+    .block h2 .n {
+      width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: .8rem;
+      background: var(--card); border: 1px solid var(--line); color: var(--muted);
+    }
+    .block h2 small { font-weight: 400; color: var(--muted); }
+    .block.current { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+    .block.current h2 .n { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .block.locked { opacity: .55; }
+    .block-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+    .block-head h2 { margin: 0; }
+    .step-hint { margin: -4px 0 10px; font-size: .92rem; }
+    .block .card { margin-top: 0; }
+
+    /* prime box */
+    .prime-actions { margin: 0; }
+    .linklike {
+      display: block; margin: 8px 0 0; padding: 0; background: none; border: 0;
+      color: var(--accent); font-size: .9rem; text-align: left; cursor: pointer;
+    }
+    #prime-body { margin-top: 8px; }
+    .hint { margin: 8px 0 0; }
+    .prime-foot { display: flex; align-items: flex-start; gap: 16px; margin-top: 8px; }
+    .prime-foot .hint { flex: 1; margin: 0; }
+    .prime-foot .btn { flex: none; margin-left: auto; }
+    .suggest-progress { margin: 12px 0 0; }
+    .suggest-progress .bar { height: 8px; }
+
+    /* pipeline map */
+    .pipeline { list-style: none; display: grid; grid-template-columns: repeat(6, 1fr); margin: 18px 0 0; padding: 0; }
+    .step { position: relative; text-align: center; padding: 0 3px; font-size: .78rem; color: var(--muted); }
+    .step::before { content: ""; position: absolute; top: 13px; left: -50%; width: 100%; height: 2px; background: var(--line); }
+    .step:first-child::before { display: none; }
+    .step .dot {
+      position: relative; z-index: 1; display: grid; place-items: center; width: 28px; height: 28px;
+      margin: 0 auto 6px; border-radius: 50%; background: var(--card); border: 2px solid var(--line); font-size: .8rem;
+    }
+    .step b { display: block; font-weight: 600; }
+    .step .detail { display: block; }
+    .step .tag { display: block; margin-top: 3px; font-size: .72rem; color: var(--muted); }
+    .step .tag.on { color: var(--accent); }
+    .step .tag.warn { color: var(--warn); }
+    .step.stale { color: var(--fg); }
+    .step.stale .dot { background: var(--warn); border-color: var(--warn); color: #fff; }
+    .step.stale::before { background: var(--warn); }
+    .node-actions { display: grid; gap: 6px; margin-top: 8px; }
+    .node-actions .btn { padding: 0 10px; font-size: .82rem; }
+    .step.done { color: var(--fg); }
+    .step.done .dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+    .step.done::before { background: var(--ok); }
+    .step.active { color: var(--fg); }
+    .step.active .dot { border-color: var(--accent); color: var(--accent); animation: pulse 1.4s ease-out infinite; }
+    .step.active::before {
+      background: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 16px);
+      background-size: 32px 2px; animation: flow .8s linear infinite;
+    }
+    .step.failed .dot { border-color: var(--bad); background: var(--bad); color: #fff; }
+    @keyframes flow { to { background-position: 32px 0; } }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent); }
+      100% { box-shadow: 0 0 0 10px transparent; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .step.active .dot, .step.active::before { animation: none; }
+    }
+    @media (max-width: 640px) {
+      .pipeline { grid-template-columns: 1fr; gap: 10px; }
+      .step { display: grid; grid-template-columns: 28px 1fr; column-gap: 10px; text-align: left; align-items: center; }
+      .step::before { display: none; }
+      .step .dot { margin: 0; grid-row: span 4; }
+    }
+
+    /* source + player */
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+    .card h2 { font-size: 1.05rem; margin: 0 0 2px; }
+    .card a { color: var(--accent); }
+    .card details { margin-top: 8px; }
+    .card summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+    .card pre { white-space: pre-wrap; word-break: break-word; font: inherit; font-size: .9rem; margin: 8px 0 0; max-height: 14em; overflow-y: auto; }
+    video { display: block; width: 100%; max-height: 50vh; background: #000; border-radius: 12px; margin: 12px 0 0; }
+    video::cue { font-size: 1.1em; }
+    #video-note { margin: 8px 0 0; }
+
+    /* progress bar with milestones */
+    .progress { margin: 18px 0 0; }
+    .trackrow { display: flex; align-items: flex-start; gap: 12px; margin: 6px 0 0; }
+    .barwrap { position: relative; flex: 1; padding-bottom: 38px; margin-right: 48px; min-width: 0; } /* room for the label under the last dot */
+    .bar { height: 10px; background: var(--line); border-radius: 999px; overflow: hidden; }
+    .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s ease; }
+    .marks { position: absolute; inset: 0; }
+    .mark {
+      display: grid; justify-items: center; gap: 2px; background: none; border: 0; padding: 0;
+      color: var(--muted); font-size: .72rem; line-height: 1.2; cursor: pointer; white-space: nowrap;
+    }
+    .marks .mark { position: absolute; top: -6px; transform: translateX(-50%); }
+    .versions { display: flex; gap: 10px; margin-top: -6px; }
+    .mark .pt {
+      width: 22px; height: 22px; border-radius: 50%; background: var(--card); border: 2px solid var(--line);
+      display: grid; place-items: center; font-size: .7rem; color: var(--muted);
+    }
+    .mark.ready .pt { border-color: var(--accent); color: var(--accent); }
+    .mark.sel .pt { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .mark.sel { color: var(--fg); }
+    .mark:disabled { cursor: default; opacity: .55; background: none; }
+    .mark:disabled .pt { border-style: dashed; }
+    .mark:not(:disabled):hover .pt { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+    /* transcript */
+    .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 8px; }
+    .transcript {
+      position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+      padding: 12px 16px; min-height: 160px; max-height: 60vh; overflow-y: auto; white-space: pre-line;
+    }
+    .transcript p { margin: 0 0 .6em; }
+    .transcript.seekable p { cursor: pointer; }
+    .transcript time { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: .5em; }
+    mark.chg { background: rgba(255, 214, 10, .38); color: inherit; border-radius: 3px; padding: 0 2px; }
+    mark.chg.flash { animation: flash 1.6s ease-out backwards; animation-delay: var(--delay, 0ms); }
+    @keyframes flash {
+      0% { background: #ffd60a; box-shadow: 0 0 0 0 rgba(255, 214, 10, .9); color: #000; transform: scale(1.12); }
+      60% { box-shadow: 0 0 0 8px rgba(255, 214, 10, 0); transform: scale(1); }
+      100% { background: rgba(255, 214, 10, .38); box-shadow: 0 0 0 0 rgba(255, 214, 10, 0); }
+    }
+    @media (prefers-reduced-motion: reduce) { mark.chg.flash { animation: none; } }
+    .done-text { color: var(--ok); }
+
+    /* popover for locked controls: hover, focus or click */
+    #tip {
+      position: fixed; z-index: 50; max-width: 300px; padding: 8px 10px; border-radius: 8px;
+      background: var(--fg); color: var(--bg); font-size: .85rem; line-height: 1.35;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, .25); pointer-events: none;
+    }
+    #tip[hidden] { display: none; }
+    #tip::after {
+      content: ""; position: absolute; left: var(--ax, 50%); bottom: -5px; width: 10px; height: 10px;
+      background: inherit; transform: translateX(-50%) rotate(45deg);
+    }
+    #tip.below::after { bottom: auto; top: -5px; }
+    .models { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .models li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
+    .models .name { font-weight: 600; }
+    .models .meta { color: var(--muted, #888); font-size: .85rem; }
+    .models .bar { grid-column: 1 / -1; height: 8px; }
+    .models .state { font-size: .85rem; }
+    .models .state.ok { color: var(--ok, #2a8a4a); }
+    .models .state.bad { color: var(--err, #c0392b); }
+  </style>
+</head>
+<body>
+<main>
+  <section id="models" class="block" aria-label="Models">
+  <div class="block-head">
+    <h2>Models <small id="models-summary" class="muted"></small></h2>
+    <button id="models-all" type="button" class="btn" aria-disabled="true">Download missing</button>
+  </div>
+  <ul id="models-list" class="models"></ul>
+  <p id="models-error" class="error" role="alert" hidden></p>
+</section>
+
+<form id="form">
+    <section id="step-1" class="block">
+      <h2><span class="n">1</span> Link</h2>
+      <p class="step-hint" hidden></p>
+      <div class="controls">
+        <select id="language" class="btn" aria-label="Language">
+          <option value="fr">Français</option>
+          <option value="en">English (not benchmarked)</option>
+          <option value="es">Español (not benchmarked)</option>
+        </select>
+        <input id="url" type="url" inputmode="url" placeholder="https://example.com/video  (any link yt-dlp supports)" required aria-label="Video link">
+        <button id="fetch" type="button" class="btn">Fetch</button>
+        <button id="upload" type="button" class="btn">Upload a file…</button>
+        <input id="file" type="file" accept="video/*,audio/*,.mkv,.webm" hidden>
+      </div>
+      <p id="upload-status" class="muted" hidden></p>
+    </section>
+
+    <section id="step-2" class="block">
+      <div class="block-head">
+        <h2><span class="n">2</span> Transcribe</h2>
+        <button id="go" type="submit" class="btn primary">Transcribe</button>
+      </div>
+      <p class="step-hint" hidden></p>
+      <p id="error" class="error" role="alert" hidden></p>
+      <ol id="pipeline" class="pipeline" aria-label="Pipeline"></ol>
+      <section id="progress" class="progress" hidden>
+        <div class="row">
+          <strong id="title"></strong>
+          <span id="percent" class="muted"></span>
+        </div>
+        <div class="trackrow">
+          <div class="barwrap">
+            <div class="bar"><i id="fill"></i></div>
+            <div id="marks" class="marks"></div>
+          </div>
+          <div id="versions" class="versions"></div>
+        </div>
+        <div class="row muted">
+          <span id="stage"></span>
+          <span id="speed"></span>
+        </div>
+        <p id="notice" class="muted" hidden></p>
+      </section>
+    </section>
+  </form>
+
+    <section id="step-3" class="block">
+      <h2><span class="n">3</span> Prime <small>optional · only the last pass uses it · use it if the transcript has bad names, terms…</small></h2>
+      <p class="step-hint" hidden></p>
+      <div class="actions prime-actions">
+        <button id="suggest-web" type="button" class="btn">✨ Claude (from link): Search online</button>
+        <button id="suggest-transcript" type="button" class="btn">✨ Claude (from link + transcript): Search online</button>
+        <button id="own" type="button" class="btn">✎ Provide my own</button>
+      </div>
+      <div id="suggest-progress" class="suggest-progress" hidden>
+        <div class="bar"><i id="suggest-fill"></i></div>
+        <div id="suggest-status" class="muted"></div>
+      </div>
+      <button id="prime-summary" type="button" class="linklike" hidden></button>
+      <div id="prime-body" hidden>
+        <textarea id="prime" rows="6" aria-label="Priming terms"
+          placeholder="Names, rare words, catchphrases. One per line or comma-separated. Most important first."></textarea>
+        <div class="prime-foot">
+          <p class="hint muted">
+            Terms help the recogniser spell this video right. The first ~160 characters become the Whisper prompt for the
+            tiebreak pass, and every term counts as a known name in the vote. After you change the terms,
+            ↻ Redo step 6 appears here (and on the pipeline map): only the last pass reruns, usually in seconds.
+          </p>
+          <button id="retranscribe" type="button" class="btn primary" hidden>↻ Redo step 6 with these terms</button>
+        </div>
+      </div>
+      <p id="prime-error" class="error" role="alert" hidden></p>
+    </section>
+
+
+  <section id="step-4" class="block">
+    <h2><span class="n">4</span> Review</h2>
+    <p class="step-hint" hidden></p>
+    <section id="source" class="card" hidden>
+      <h2 id="src-title"></h2>
+      <div id="src-byline" class="muted"></div>
+      <details>
+        <summary id="src-summary">Description</summary>
+        <pre id="src-desc"></pre>
+      </details>
+    </section>
+    <video id="video" controls playsinline preload="metadata" hidden></video>
+    <p id="video-note" class="error" hidden></p>
+    <div class="toolbar" aria-label="Transcript view and export">
+      <button id="timestamps" type="button" class="btn" aria-pressed="true">Timestamps: on</button>
+      <span id="diffnote" class="muted" hidden></span>
+      <span class="spacer"></span>
+      <a id="dl-srt" class="btn" aria-disabled="true" href="#">Download subtitles</a>
+      <a id="dl-txt" class="btn" aria-disabled="true" href="#">Download transcript</a>
+      <a id="dl-video" class="btn" aria-disabled="true" href="#">Download video + subtitles</a>
+    </div>
+    <div id="transcript" class="transcript" aria-live="polite"></div>
+  </section>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+
+<script type="module">
+  import { GUIDE_STEPS, clock, countChanged, describeMilestone, diffCues, guide, splitTerms, toVtt } from "/lib.js";
+
+  const $ = (id) => document.getElementById(id);
+  const form = $("form"), go = $("go"), fetchBtn = $("fetch"), errorBox = $("error"), prime = $("prime");
+  const suggestWeb = $("suggest-web"), suggestTranscript = $("suggest-transcript"), own = $("own");
+  const retranscribe = $("retranscribe"), suggestProgress = $("suggest-progress");
+  const suggestFill = $("suggest-fill"), suggestStatus = $("suggest-status");
+  const uploadBtn = $("upload"), fileInput = $("file"), uploadStatus = $("upload-status");
+  const modelsList = $("models-list"), modelsAll = $("models-all"), modelsSummary = $("models-summary"), modelsError = $("models-error");
+  const primeBody = $("prime-body"), primeSummary = $("prime-summary"), primeError = $("prime-error");
+  const progress = $("progress"), fill = $("fill"), percent = $("percent");
+  const title = $("title"), stage = $("stage"), speed = $("speed"), notice = $("notice"), diffnote = $("diffnote");
+  const transcript = $("transcript"), timestampsButton = $("timestamps");
+  const dlSrt = $("dl-srt"), dlTxt = $("dl-txt"), dlVideo = $("dl-video"), videoNote = $("video-note");
+  const video = $("video"), marks = $("marks"), versions = $("versions"), source = $("source"), tip = $("tip");
+  const JSON_HEADERS = { "content-type": "application/json" };
+  const SLOTS = [describeMilestone(0, 1), describeMilestone(0, 3)]; // Draft and Final, drawn before they exist
+  const SUGGEST_LABELS = new Map([[suggestWeb, suggestWeb.textContent], [suggestTranscript, suggestTranscript.textContent]]);
+
+  let events = null;
+  let milestones = [];
+  let selected = null; // null = follow the latest milestone
+  let showTimestamps = true;
+  let currentJobId = null;
+  let mediaJob = null;
+  let trackUrl = null;
+  let primeTouched = false;
+  let lastState = null;
+  let reviewed = false;
+  let lastCurrent = null;
+  let suggestingNow = false;
+  let workKind = null; // "fetch" | "transcribe" while a request or job of ours is in flight
+  let steps = [];
+  let stepNodes = [];
+  let caps = { ytdlp: true, ffmpeg: true, suggest: true }; // GET /api/capabilities
+  let models = null; // GET /api/models
+  let modelsBusy = false;
+  const modelProgress = new Map(); // id -> { done, total, error }
+
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+  const short = (sec) => (sec >= 3600 ? clock(sec) : clock(sec).slice(3));
+  const normUrl = (raw) => { try { return new URL(raw.trim()).toString(); } catch { return ""; } };
+
+  const showError = (message) => {
+    errorBox.textContent = message;
+    errorBox.hidden = !message;
+  };
+  const showPrimeError = (message) => {
+    primeError.textContent = message;
+    primeError.hidden = !message;
+  };
+
+  const postJson = async (url, body) => {
+    const response = await fetch(url, { method: "POST", headers: JSON_HEADERS, body: JSON.stringify(body) }).catch(() => null);
+    const data = response ? await response.json().catch(() => ({})) : {};
+    return { ok: !!response && response.ok, data };
+  };
+
+  // ---- popover: why a control is locked (hover, focus or click) -------------------------
+
+  let tipTarget = null;
+  let tipPinned = false;
+  let tipTimer = null;
+
+  function placeTip(target) {
+    const rect = target.getBoundingClientRect();
+    tip.style.left = "0px";
+    tip.style.top = "0px";
+    const left = Math.max(8, Math.min(rect.left + rect.width / 2 - tip.offsetWidth / 2, innerWidth - tip.offsetWidth - 8));
+    const above = rect.top - tip.offsetHeight - 10 >= 8;
+    tip.style.left = `${left}px`;
+    tip.style.top = `${above ? rect.top - tip.offsetHeight - 10 : rect.bottom + 10}px`;
+    tip.style.setProperty("--ax", `${rect.left + rect.width / 2 - left}px`);
+    tip.classList.toggle("below", !above);
+  }
+
+  function showTip(target, { pin = false } = {}) {
+    const text = target.dataset.tip;
+    if (!text) return hideTip();
+    if (tipTarget && tipTarget !== target) tipTarget.removeAttribute("aria-describedby");
+    tipTarget = target;
+    tipPinned = pin;
+    tip.textContent = text;
+    tip.hidden = false;
+    placeTip(target);
+    target.setAttribute("aria-describedby", "tip");
+    clearTimeout(tipTimer);
+    if (pin) tipTimer = setTimeout(hideTip, 4000);
+  }
+
+  function hideTip() {
+    if (tipTarget) tipTarget.removeAttribute("aria-describedby");
+    tip.hidden = true;
+    tipTarget = null;
+    tipPinned = false;
+    clearTimeout(tipTimer);
+  }
+
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType === "touch" || tipPinned) return;
+    const target = event.target.closest("[data-tip]");
+    if (target) showTip(target);
+  });
+  document.addEventListener("pointerout", (event) => {
+    const target = event.target.closest("[data-tip]");
+    if (target && target === tipTarget && !tipPinned && !target.contains(event.relatedTarget)) hideTip();
+  });
+  document.addEventListener("click", (event) => {
+    const target = event.target.closest("[data-tip]");
+    if (target) showTip(target, { pin: true });
+    else hideTip();
+  });
+  document.addEventListener("focusin", (event) => {
+    const target = event.target.closest("[data-tip]");
+    if (target) showTip(target);
+  });
+  document.addEventListener("focusout", () => { if (!tipPinned) hideTip(); });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape") hideTip(); });
+  addEventListener("scroll", () => hideTip(), true);
+  addEventListener("resize", () => hideTip());
+
+  // A locked control stays hoverable and clickable (so the popover can explain): aria-disabled + data-tip.
+  function setLocked(control, reason) {
+    control.setAttribute("aria-disabled", String(!!reason));
+    if (reason) control.dataset.tip = reason;
+    else delete control.dataset.tip;
+    if (tipTarget === control) {
+      if (!reason) hideTip();
+      else if (tip.textContent !== reason) {
+        tip.textContent = reason;
+        placeTip(control);
+      }
+    }
+  }
+  const isLocked = (control) => control.getAttribute("aria-disabled") === "true";
+
+  const primeWords = () => (prime.value.trim() ? prime.value.trim().split(/\s+/).length : 0);
+
+  // The main button says whether the run will use the prime, and how much of it.
+  function paintGoLabel() {
+    if (workKind === "transcribe") {
+      go.textContent = "Working…";
+      return;
+    }
+    const words = primeWords();
+    go.replaceChildren("Transcribe", el("small", "", words ? `with prime · ${words} word${words === 1 ? "" : "s"}` : "no prime"));
+  }
+
+  function setBusy(kind) {
+    workKind = kind;
+    paintGoLabel();
+    fetchBtn.textContent = kind === "fetch" ? "Fetching…" : "Fetch";
+    updateControls();
+  }
+
+  function updateControls() {
+    const url = $("url").value;
+    const hasLink = url.trim() !== "" && $("url").checkValidity();
+    const uploaded = !!lastState && lastState.upload === true && lastState.hasMedia;
+    const hasUrl = hasLink || uploaded; // a source: a link, or a file already uploaded
+    const modelsReady = !models || models.ready;
+    const hasTranscript = !!currentJobId && milestones.length > 0;
+    const runningJob = !!lastState && !lastState.settled;
+    const fetching = workKind === "fetch" || (runningJob && lastState.fetchOnly);
+    const busy = workKind !== null || runningJob;
+    const fetchedSame = !!lastState && lastState.hasMedia && normUrl(lastState.url) === normUrl(url);
+    const claudeBusy = "Claude is already working on a suggestion.";
+
+    setLocked(uploadBtn, busy ? "Busy: wait for the current job to finish." : null);
+    setLocked(fetchBtn, !caps.ytdlp ? "yt-dlp is not installed: run pip install yt-dlp (or upload a file instead)."
+      : !hasLink ? "Paste a link first."
+      : busy ? "Busy: wait for the current job to finish."
+      : fetchedSame ? "This link is already fetched. Press Transcribe, or change the link." : null);
+    setLocked(go, fetching ? "Fetching the link… Transcribe unlocks when it is ready."
+      : suggestingNow ? "Claude is still writing the terms. Wait for it to finish."
+      : busy ? "A transcription is already running. Wait for it to finish."
+      : !modelsReady ? "Models are missing: download them in the Models panel above first."
+      : modelsBusy ? "Models are downloading. Transcribe unlocks when they are ready."
+      : !hasUrl ? "Paste a link or upload a file in step 1 first." : null);
+    const noClaude = caps.suggest ? null : "Needs the Claude CLI (claude), which was not found. Provide terms yourself instead.";
+    setLocked(suggestWeb, noClaude || (suggestingNow ? claudeBusy : !hasLink ? "Needs a link: paste one in step 1 first." : null));
+    setLocked(suggestTranscript, noClaude || suggestingNow ? (noClaude || claudeBusy)
+      : hasTranscript ? null
+      : busy ? "Needs a transcript: the draft appears after pass 1 of the current run."
+      : "Needs a transcript: press Transcribe first.");
+    setLocked(own, suggestingNow ? "Wait for Claude's suggestion to arrive." : null);
+    const redoLock = suggestingNow ? "Claude is still writing the terms. Wait for it to finish." : null;
+    setLocked(retranscribe, redoLock);
+    for (const button of nodeButtons) setLocked(button, redoLock);
+
+    const done = !!lastState && lastState.status === "done";
+    const noDownload = done ? null
+      : busy ? "Available when the transcription is done."
+      : lastState && lastState.status === "failed" ? "No transcript: the run failed."
+      : "Nothing to download yet: run a transcription first.";
+    dlSrt.href = done ? `/api/jobs/${lastState.id}/srt` : "#";
+    dlTxt.href = done ? `/api/jobs/${lastState.id}/txt` : "#";
+    dlVideo.href = done ? `/api/jobs/${lastState.id}/video` : "#";
+    setLocked(dlSrt, noDownload);
+    setLocked(dlTxt, noDownload);
+    setLocked(dlVideo, noDownload || (!caps.ffmpeg ? "Needs ffmpeg (not installed). The subtitle and transcript downloads work without it." : null) || (lastState.hasMedia ? null : "The video expired (it is kept for 2 hours). Fetch the link again."));
+  }
+
+  // ---- prime box: collapsed until you pick how to fill it ---------------------------------
+
+  const termList = () => splitTerms(prime.value);
+
+  function openPrime(open) {
+    primeBody.hidden = !open;
+    paintPrimeSummary();
+  }
+
+  function paintPrimeSummary() {
+    const terms = termList();
+    const open = !primeBody.hidden;
+    primeSummary.hidden = terms.length === 0 && !open;
+    const arrow = open ? "▴" : "▾";
+    primeSummary.textContent = terms.length
+      ? `✎ ${terms.length} term${terms.length === 1 ? "" : "s"}: ${terms.slice(0, 3).join(", ")}${terms.length > 3 ? "…" : ""} ${arrow}`
+      : `${arrow} hide`;
+  }
+
+  // ↻ Redo step 6 shows once the terms differ from what the last run used (or to retry a failed run).
+  function updateRetranscribe() {
+    const finished = !!(lastState && lastState.canRetranscribe);
+    const changed = !!lastState && prime.value.trim() !== (lastState.prime || "").trim();
+    const failed = !!lastState && lastState.status === "failed";
+    retranscribe.hidden = !(finished && (changed || failed));
+    retranscribe.textContent = failed ? "↻ Retry" : "↻ Redo step 6 with these terms";
+  }
+
+  // ---- guide: highlight the next section and say what to do in it --------------------------
+
+  function updateGuide(scrollOnChange = false) {
+    const g = guide({
+      hasUrl: $("url").value.trim() !== "" && $("url").checkValidity(),
+      hasPrime: prime.value.trim() !== "",
+      status: lastState ? lastState.status : null,
+      fetchOnly: !!(lastState && lastState.fetchOnly),
+      hasDraft: milestones.length > 0,
+      hasMedia: !!(lastState && lastState.hasMedia),
+      reviewed,
+      canRetranscribe: !!(lastState && lastState.canRetranscribe),
+    });
+    for (const step of GUIDE_STEPS) {
+      const kind = g.current === step.n ? "current" : g.done.includes(step.n) ? "done"
+        : g.available.includes(step.n) ? "available" : "upcoming";
+      const block = $(`step-${step.n}`);
+      block.classList.toggle("current", kind === "current");
+      block.classList.toggle("locked", kind === "upcoming" && step.n >= 4);
+      const hint = block.querySelector(".step-hint");
+      hint.hidden = kind !== "current";
+      if (kind === "current") hint.textContent = g.hint;
+    }
+    if (scrollOnChange && lastCurrent !== null && g.current !== lastCurrent) {
+      $(`step-${g.current}`).scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    lastCurrent = g.current;
+  }
+
+  // ---- pipeline map: where are we? --------------------------------------------------------
+
+  const nodeButtons = []; // "redo" buttons on the step that uses the terms
+  const termsChanged = () => !!lastState && prime.value.trim() !== (lastState.prime || "").trim();
+
+  function buildPipeline(list) {
+    steps = list;
+    stepNodes = list.map((step, i) => {
+      const li = el("li", "step pending");
+      li.append(el("span", "dot", String(i + 1)), el("b", "", step.label), el("span", "detail", step.detail));
+      if (step.draft) li.append(el("span", "tag on", "↓ first text appears"));
+      if (step.primed) {
+        const actions = el("div", "node-actions");
+        const last = el("button", "btn", `↻ Redo step ${i + 1}`);
+        const all = el("button", "btn", "↻ Redo all steps");
+        last.type = all.type = "button";
+        last.addEventListener("click", () => redo("last", showError, last));
+        all.addEventListener("click", () => redo("all", showError, all));
+        actions.append(last, all);
+        actions.hidden = true;
+        nodeButtons.push(last, all);
+        li.append(el("span", "tag none", ""), actions);
+      }
+      return li;
+    });
+    $("pipeline").replaceChildren(...stepNodes);
+    paintPipeline();
+    updateControls();
+  }
+
+  function baseKind(i) {
+    if (!lastState) return "pending";
+    const at = Math.max(0, steps.findIndex((s) => s.key === lastState.stage));
+    if (lastState.status === "done") return "done";
+    if (lastState.status === "ready") return i < at ? "done" : "pending";
+    if (lastState.status === "failed") return i < at ? "done" : i === at ? "failed" : "pending";
+    return i < at ? "done" : i === at ? "active" : "pending";
+  }
+
+  // Colours the nodes from the job state, and tells on the step that uses the terms whether they are in play.
+  function paintPipeline() {
+    const plural = (n) => `${n} term${n === 1 ? "" : "s"}`;
+    stepNodes.forEach((li, i) => {
+      const primed = steps[i].primed;
+      const finished = !!lastState && lastState.canRetranscribe; // done or failed, video kept
+      const changed = termsChanged();
+      let kind = baseKind(i);
+      if (primed && finished && changed && kind === "done") kind = "stale"; // the result predates the current terms
+      li.className = `step ${kind}`;
+      li.firstChild.textContent = kind === "done" ? "✓" : kind === "failed" ? "!" : kind === "stale" ? "↻" : String(i + 1);
+      if (!primed) return;
+
+      const now = termList().length;
+      const used = lastState ? splitTerms(lastState.prime || "").length : 0; // read once, when the run started
+      const planning = !lastState || lastState.status === "ready";
+      let text;
+      let tone;
+      if (planning) {
+        text = now ? `✎ will use ${plural(now)}` : "✎ no terms yet: add them later in step 3";
+        tone = now ? "on" : "none";
+      } else if (finished) {
+        text = changed ? "✎ terms changed since this run" : used ? `✎ used ${plural(used)}` : "✎ ran without terms";
+        tone = changed ? "warn" : used ? "on" : "none";
+      } else {
+        const base = used ? `✎ using ${plural(used)}` : "✎ running without terms";
+        text = changed ? `${base} · later edits are not used in this run` : base;
+        tone = changed ? "warn" : used ? "on" : "none";
+      }
+      const tag = li.querySelector(".tag");
+      tag.textContent = text;
+      tag.className = `tag ${tone}`;
+      li.querySelector(".node-actions").hidden = !(finished && changed);
+    });
+  }
+
+  // ---- source info + player ---------------------------------------------------------------
+
+  function renderSource(meta) {
+    source.hidden = !meta;
+    if (!meta) return;
+    let host = "";
+    try { host = new URL(meta.url).hostname.replace(/^www\./, ""); } catch {}
+    const link = el("a", "", host || "open");
+    link.href = meta.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    const facts = [meta.uploader, meta.duration ? clock(meta.duration) : null].filter(Boolean).join(" · ");
+    $("src-title").textContent = meta.title;
+    $("src-byline").replaceChildren(...(facts ? [facts + " · "] : []), link);
+    $("src-summary").textContent = `Description${meta.description ? ` (${meta.description.length} characters)` : ""}`;
+    $("src-desc").textContent = meta.description || "(this source has no description)";
+  }
+
+  function showMedia(id) {
+    mediaJob = id;
+    videoNote.hidden = true;
+    video.dataset.state = "loading";
+    video.src = `/api/jobs/${id}/media`;
+    video.hidden = false;
+    transcript.classList.add("seekable");
+  }
+
+  function resetMedia() {
+    mediaJob = null;
+    videoNote.hidden = true;
+    delete video.dataset.state;
+    video.hidden = true;
+    video.removeAttribute("src");
+    video.load();
+    transcript.classList.remove("seekable");
+  }
+
+  // The subtitle track always shows the version of the transcript on screen.
+  function updateTrack(cues) {
+    video.querySelectorAll("track").forEach((t) => t.remove());
+    if (trackUrl) URL.revokeObjectURL(trackUrl);
+    trackUrl = null;
+    if (!cues.length) return;
+    trackUrl = URL.createObjectURL(new Blob([toVtt(cues)], { type: "text/vtt" }));
+    const track = el("track");
+    const lang = (lastState && lastState.language) || $("language").value;
+    const native = { fr: "Français", en: "English", es: "Español" }[lang] || lang;
+    Object.assign(track, { kind: "subtitles", srclang: lang, label: native, default: true, src: trackUrl });
+    video.append(track);
+    track.track.mode = "showing";
+  }
+
+  // ---- milestones on the progress bar -------------------------------------------------------
+
+  const viewIndex = () => (milestones.length ? (selected ?? milestones.length - 1) : null);
+
+  function markButton(slot, index, view, atPercent) {
+    const ready = index !== undefined;
+    const button = el("button", `mark${ready ? " ready" : ""}${ready && index === view ? " sel" : ""}`);
+    button.type = "button";
+    button.disabled = !ready;
+    button.setAttribute("aria-pressed", String(ready && index === view));
+    button.title = ready ? "Show the transcript as it was at this point" : "Not reached yet";
+    if (atPercent !== null) button.style.left = `${atPercent}%`;
+    const when = ready ? ` · ${short(milestones[index].atSec)}` : "";
+    button.append(el("span", "pt", ready ? (slot.kind === "rerun" ? "↻" : "✓") : ""), el("span", "", `${slot.label}${when}`));
+    if (ready) {
+      button.addEventListener("click", () => {
+        selected = index === milestones.length - 1 ? null : index; // the latest one is "live"
+        reviewed = true;
+        renderMarks();
+        renderTranscript(true);
+        updateGuide();
+      });
+    }
+    return button;
+  }
+
+  function renderMarks() {
+    const view = viewIndex();
+    const indexOf = new Map(milestones.map((m, i) => [m.id, i]));
+    marks.replaceChildren(...SLOTS.map((slot) => markButton(slot, indexOf.get(slot.id), view, slot.atPercent)));
+    versions.replaceChildren(
+      ...milestones.filter((m) => m.atPercent === null).map((m) => markButton(m, indexOf.get(m.id), view, null)),
+    );
+  }
+
+  // ---- transcript: the chosen milestone, changes since the previous one in yellow ------------
+
+  function renderTranscript(animate) {
+    const view = viewIndex();
+    if (view === null) {
+      transcript.replaceChildren(el("span", "muted", "The transcript appears here as each pass finishes."));
+      diffnote.hidden = true;
+      updateTrack([]);
+      return;
+    }
+    const { cues } = milestones[view];
+    const base = view > 0 ? milestones[view - 1] : null;
+    const diff = base ? diffCues(base.cues, cues) : null;
+    let flashed = 0;
+    transcript.replaceChildren(...cues.map((cue, n) => {
+      const p = el("p");
+      if (showTimestamps) p.append(el("time", "", clock(cue.start)));
+      const tokens = diff ? diff[n] : cue.text.split(/\s+/).filter(Boolean).map((text) => ({ text, changed: false }));
+      tokens.forEach((token, k) => {
+        if (k) p.append(" ");
+        if (!token.changed) return p.append(token.text);
+        const mark = el("mark", `chg${animate ? " flash" : ""}`, token.text);
+        mark.style.setProperty("--delay", `${Math.min(flashed++ * 30, 1500)}ms`);
+        p.append(mark);
+      });
+      p.addEventListener("click", () => {
+        if (!mediaJob) return;
+        video.currentTime = cue.start;
+        video.play().catch(() => {}); // may be blocked until the first user gesture: the seek still happened
+        video.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        reviewed = true;
+        updateGuide();
+      });
+      return p;
+    }));
+    if (base) {
+      const changed = countChanged(diff);
+      diffnote.textContent = changed
+        ? `${changed} word${changed === 1 ? "" : "s"} changed since ${base.label}`
+        : `No word changes since ${base.label}`;
+    }
+    diffnote.hidden = !base;
+    updateTrack(cues);
+    const first = transcript.querySelector("mark.chg");
+    if (animate && first) transcript.scrollTo({ top: Math.max(0, first.offsetTop - transcript.clientHeight / 2), behavior: "smooth" });
+  }
+
+  // ---- job events ------------------------------------------------------------------------------
+
+  function applyState(state) {
+    lastState = state;
+    progress.hidden = false;
+    paintPipeline();
+    if (state.hasMedia && mediaJob !== state.id) showMedia(state.id);
+    if (!$("url").value && state.url) $("url").value = state.url; // reload: restore the link
+    title.textContent = state.title || "Checking link…";
+    percent.textContent = `${state.percent}%`;
+    fill.style.width = `${state.percent}%`;
+    stage.textContent = state.status === "failed" ? "Failed"
+      : state.status === "done" ? "Done"
+      : state.status === "ready" ? "Ready: link fetched"
+      : state.stageLabel;
+    stage.className = state.status === "done" ? "done-text" : "";
+    const pace = state.realtime ? `${state.status === "transcribing" ? "≈ " : ""}×${state.realtime.toFixed(1)} realtime · ` : "";
+    const left = state.etaSec != null && state.status === "transcribing" ? ` · ~${short(state.etaSec)} left` : "";
+    speed.textContent = `${pace}${clock(state.elapsedSec)} elapsed${left}`;
+    notice.textContent = state.notice || "";
+    notice.hidden = !state.notice;
+    if (state.error) showError(state.error);
+    if (!primeTouched && state.prime && !prime.value) {
+      prime.value = state.prime;
+      paintPipeline();
+      paintPrimeSummary();
+      paintGoLabel();
+    }
+    if (state.settled) {
+      events.close();
+      events = null;
+      setBusy(null);
+    }
+    updateRetranscribe();
+    updateControls();
+    updateGuide(true);
+  }
+
+  function watch(id) {
+    if (events) events.close();
+    if (mediaJob !== id) resetMedia();
+    if (currentJobId !== id) {
+      renderSource(null);
+      reviewed = false;
+    }
+    currentJobId = id;
+    milestones = [];
+    selected = null;
+    lastState = null;
+    renderMarks();
+    renderTranscript(false);
+    updateControls();
+    location.hash = `job=${id}`;
+    events = new EventSource(`/api/jobs/${id}/events`);
+    events.addEventListener("meta", (e) => renderSource(JSON.parse(e.data)));
+    events.addEventListener("milestones", (e) => {
+      milestones = JSON.parse(e.data);
+      if (selected !== null && selected >= milestones.length) selected = null;
+      renderMarks();
+      renderTranscript(selected === null); // flash only when following the latest
+      updateControls();
+      updateGuide();
+    });
+    events.addEventListener("state", (e) => applyState(JSON.parse(e.data)));
+    events.onerror = () => {
+      if (events && events.readyState === EventSource.CLOSED) {
+        showError("Lost the job (the server restarted?).");
+        setBusy(null);
+      }
+    };
+  }
+
+  // ---- actions -----------------------------------------------------------------------------------
+
+  fetchBtn.addEventListener("click", async () => {
+    if (isLocked(fetchBtn)) return;
+    showError("");
+    setBusy("fetch");
+    const { ok, data } = await postJson("/api/jobs", { url: $("url").value, fetchOnly: true });
+    if (!ok) {
+      showError(data.error || "Could not reach the server.");
+      setBusy(null);
+      return;
+    }
+    watch(data.id);
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (isLocked(go)) return showTip(go, { pin: true });
+    showError("");
+    const body = { url: $("url").value, language: $("language").value, prime: prime.value };
+    const uploaded = !!lastState && lastState.upload === true && body.url.trim() === "";
+    const sameLink = uploaded || (!!lastState && normUrl(lastState.url) === normUrl(body.url));
+    const reuse = sameLink && (lastState.status === "ready" || lastState.canRetranscribe) ? lastState.id : null;
+    setBusy("transcribe");
+    const { ok, data } = reuse
+      ? await postJson(`/api/jobs/${reuse}/transcribe`, body) // video already downloaded: (re)run the whole pipeline on it
+      : await postJson("/api/jobs", body); // new link: fetch + transcribe in one go
+    if (!ok) {
+      showError(data.error || "Could not reach the server.");
+      setBusy(null);
+      return;
+    }
+    watch(reuse || data.id);
+  });
+
+  async function readNdjson(response, onEvent) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+        const line = buffer.slice(0, end).trim();
+        buffer = buffer.slice(end + 1);
+        if (line) onEvent(JSON.parse(line));
+      }
+    }
+  }
+
+  function showSuggestProgress(percent, text) {
+    suggestProgress.hidden = false;
+    suggestFill.style.width = `${percent}%`;
+    suggestStatus.textContent = text;
+  }
+
+  // Claude's output streams into the prime box, grayed out, while a bar shows what it is doing.
+  async function runSuggest(mode, button) {
+    if (isLocked(button)) return;
+    showPrimeError("");
+    const before = prime.value;
+    suggestingNow = true;
+    updateControls();
+    button.textContent = "✨ Claude is working…";
+    openPrime(true);
+    prime.readOnly = true;
+    prime.classList.add("streaming");
+    prime.value = "";
+    showSuggestProgress(2, "Starting…");
+    let final = null;
+    let failure = null;
+    try {
+      const response = await fetch("/api/suggest", {
+        method: "POST",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ mode, url: $("url").value.trim(), current: before, jobId: currentJobId }),
+      }).catch(() => null);
+      if (!response) failure = "Could not reach the server.";
+      else if (!response.ok || !response.body) failure = (await response.json().catch(() => ({}))).error || `Error ${response.status}`;
+      else {
+        await readNdjson(response, (event) => {
+          if (event.type === "status") showSuggestProgress(event.percent, event.text);
+          else if (event.type === "terms") {
+            prime.value = event.text;
+            prime.scrollTop = prime.scrollHeight;
+            paintPrimeSummary();
+            paintGoLabel();
+          } else if (event.type === "done") final = event.text;
+          else if (event.type === "error") failure = event.error;
+        });
+      }
+    } catch (err) {
+      failure = String(err);
+    }
+    prime.readOnly = false;
+    prime.classList.remove("streaming");
+    suggestingNow = false;
+    button.textContent = SUGGEST_LABELS.get(button);
+    if (failure || final === null) {
+      prime.value = before; // nothing usable arrived: put back what you had
+      suggestProgress.hidden = true;
+      showPrimeError(failure || "Claude returned nothing.");
+    } else {
+      prime.value = final;
+      primeTouched = true;
+      showSuggestProgress(100, "Done: edit the terms if you like.");
+      setTimeout(() => { if (!suggestingNow) suggestProgress.hidden = true; }, 2500);
+    }
+    openPrime(true);
+    paintPipeline();
+    paintPrimeSummary();
+    paintGoLabel();
+    updateControls();
+    updateRetranscribe();
+    updateGuide();
+  }
+
+  suggestWeb.addEventListener("click", () => runSuggest("web", suggestWeb));
+  suggestTranscript.addEventListener("click", () => runSuggest("transcript", suggestTranscript));
+
+  own.addEventListener("click", () => {
+    if (isLocked(own)) return;
+    openPrime(true);
+    prime.focus();
+  });
+
+  primeSummary.addEventListener("click", () => openPrime(primeBody.hidden));
+
+  // last: only the final pass (seconds). all: the whole pipeline again on the downloaded video.
+  let redoing = false;
+  async function redo(kind, report, button) {
+    if (redoing || isLocked(button)) return;
+    redoing = true;
+    report("");
+    reviewed = false; // a new result to look at
+    const path = kind === "last" ? "retranscribe" : "transcribe";
+    const body = kind === "last" ? { prime: prime.value } : { prime: prime.value, language: $("language").value };
+    const { ok, data } = await postJson(`/api/jobs/${currentJobId}/${path}`, body);
+    redoing = false;
+    if (!ok) return report(data.error || "Could not reach the server.");
+    setBusy("transcribe");
+    watch(currentJobId);
+  }
+
+  retranscribe.addEventListener("click", () => redo("last", showPrimeError, retranscribe));
+
+  prime.addEventListener("input", () => {
+    primeTouched = true;
+    paintPipeline();
+    paintPrimeSummary();
+    paintGoLabel();
+    updateRetranscribe();
+    updateGuide();
+  });
+
+  $("url").addEventListener("input", () => {
+    updateControls();
+    updateGuide();
+  });
+
+  for (const link of [dlSrt, dlTxt, dlVideo]) {
+    link.addEventListener("click", (event) => {
+      if (isLocked(link)) event.preventDefault();
+    });
+  }
+
+  video.addEventListener("loadedmetadata", () => {
+    videoNote.hidden = true;
+    video.dataset.state = `ready ${video.duration}`;
+  });
+  video.addEventListener("error", () => {
+    const error = video.error;
+    video.dataset.state = `error ${error ? error.code : ""}`;
+    videoNote.textContent = `The browser could not load this video${error ? ` (code ${error.code}${error.message ? `: ${error.message}` : ""})` : ""}. "Download video + subtitles" still works.`;
+    videoNote.hidden = false;
+  });
+  video.addEventListener("play", () => {
+    reviewed = true;
+    updateGuide();
+  });
+
+  timestampsButton.addEventListener("click", () => {
+    showTimestamps = !showTimestamps;
+    timestampsButton.setAttribute("aria-pressed", String(showTimestamps));
+    timestampsButton.textContent = `Timestamps: ${showTimestamps ? "on" : "off"}`;
+    renderTranscript(false);
+  });
+
+  // ---- upload: the raw file is the request body (progress via XHR) ----------------------------
+
+  uploadBtn.addEventListener("click", () => { if (!isLocked(uploadBtn)) fileInput.click(); });
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files[0];
+    fileInput.value = "";
+    if (!file) return;
+    showError("");
+    setBusy("fetch");
+    const query = new URLSearchParams({ name: file.name, language: $("language").value, prime: prime.value, fetchOnly: "1" });
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/uploads?${query}`);
+    uploadStatus.hidden = false;
+    xhr.upload.onprogress = (e) => {
+      uploadStatus.textContent = e.lengthComputable ? `Uploading ${file.name}: ${Math.round((100 * e.loaded) / e.total)}%` : "Uploading…";
+    };
+    xhr.onload = () => {
+      uploadStatus.hidden = true;
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status >= 200 && xhr.status < 300 && data.id) return watch(data.id);
+      showError(data.error || `Upload failed (${xhr.status}).`);
+      setBusy(null);
+    };
+    xhr.onerror = () => { uploadStatus.hidden = true; showError("Could not reach the server."); setBusy(null); };
+    xhr.send(file);
+  });
+
+  // ---- models panel: status, per-model progress bars, on-demand download --------------------------
+
+  const gb = (bytes) => `${(bytes / 1e9).toFixed(bytes < 1e8 ? 2 : 1)} GB`;
+
+  function renderModels() {
+    modelsList.replaceChildren();
+    if (!models) return;
+    const missing = models.models.filter((m) => m.required && !m.present && m.kind === "hf");
+    modelsSummary.textContent = models.ready ? "· all required models ready" : `· ${models.missing.length} required missing`;
+    for (const m of models.models) {
+      const prog = modelProgress.get(m.id);
+      const li = el("li");
+      const left = el("div");
+      left.append(el("span", "name", m.label), el("span", "meta", ` · ${m.role} · ${gb(m.bytes)} · ${m.license}`));
+      let state;
+      if (prog && !prog.error && !m.present) state = el("span", "state", `${Math.round((100 * prog.done) / (prog.total || 1))}%`);
+      else if (prog && prog.error) { state = el("span", "state bad", "failed"); state.title = prog.error; }
+      else if (m.present) state = el("span", "state ok", "✓ ready");
+      else if (m.kind === "package") { state = el("span", "state bad", "install with pip"); state.title = m.hint; }
+      else state = el("span", "state bad", "missing");
+      li.append(left, state);
+      if (prog && !prog.error && !m.present) {
+        const bar = el("div", "bar"), inner = el("i");
+        inner.style.width = `${Math.min(100, (100 * prog.done) / (prog.total || 1))}%`;
+        bar.append(inner);
+        li.append(bar);
+      } else if (prog && prog.error) {
+        li.append(el("span", "meta", prog.error));
+      }
+      modelsList.append(li);
+    }
+    setLocked(modelsAll, modelsBusy ? "Downloading…" : missing.length === 0 ? "Nothing to download." : null);
+    modelsAll.textContent = modelsBusy ? "Downloading…" : `Download missing (${gb(missing.reduce((n, m) => n + m.bytes - m.have, 0))})`;
+    updateControls();
+  }
+
+  async function loadModels() {
+    try {
+      models = await (await fetch("/api/models")).json();
+    } catch {
+      models = null;
+    }
+    renderModels();
+  }
+
+  async function downloadModels() {
+    if (isLocked(modelsAll) || modelsBusy) return;
+    modelsBusy = true;
+    modelsError.hidden = true;
+    for (const m of models.models) modelProgress.delete(m.id);
+    renderModels();
+    try {
+      const response = await fetch("/api/models/download", { method: "POST", headers: JSON_HEADERS, body: "{}" });
+      if (!response.ok) throw new Error(((await response.json().catch(() => ({}))).error) || `Download failed (${response.status}).`);
+      await readNdjson(response, (e) => {
+        if (e.type === "end") return;
+        if (e.type === "error") modelProgress.set(e.id, { done: 0, total: 1, error: e.error });
+        else if (e.type === "done") modelProgress.delete(e.id);
+        else modelProgress.set(e.id, { done: e.done || 0, total: e.total || 1 });
+        renderModels();
+      });
+    } catch (err) {
+      modelsError.textContent = err.message;
+      modelsError.hidden = false;
+    }
+    modelsBusy = false;
+    await loadModels();
+  }
+  modelsAll.addEventListener("click", downloadModels);
+  modelsAll.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); downloadModels(); } });
+
+  // ---- start ----------------------------------------------------------------------------------------
+
+  renderMarks();
+  renderTranscript(false);
+  paintGoLabel();
+  updateControls();
+  updateGuide();
+  fetch("/api/capabilities").then((r) => r.json()).then((c) => { caps = { ...caps, ...c }; updateControls(); }).catch(() => {});
+  loadModels();
+  fetch("/api/pipeline").then((r) => r.json()).then(buildPipeline).then(() => {
+    // Reload-safe: the job id lives in the URL hash.
+    const resume = location.hash.match(/^#job=([0-9a-f-]{36})$/);
+    if (resume) watch(resume[1]);
+  }).catch(() => {});
+</script>
+</body>
+</html>
