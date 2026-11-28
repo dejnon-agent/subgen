@@ -1,0 +1,26 @@
+# runtime data (media, runner outputs, caches, job logs)
+data/
+webui/data/
+app/data/
+# model caches and weights (downloaded on demand)
+models/
+*.safetensors
+*.npz
+# media and subtitles never ship
+*.mkv
+*.mp4
+*.m4a
+*.mov
+*.webm
+*.wav
+*.mp3
+*.srt
+*.vtt
+# python / node
+.venv/
+venv/
+__pycache__/
+*.pyc
+node_modules/
+# macOS
+.DS_Store
