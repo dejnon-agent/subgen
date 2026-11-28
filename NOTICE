@@ -1,0 +1,36 @@
+subgen
+Copyright 2026 the subgen contributors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE). This product does not bundle any model weights or
+third-party binaries; it downloads or invokes the following at run time, under their own licences.
+
+MODELS (downloaded on demand from the Hugging Face hub; they stay under their own licences)
+
+  parakeet-ultra  (selcukkubur/parakeet-ultra-mlx, MLX conversion of moondream/parakeet-ultra)
+      Licence: Creative Commons Attribution 4.0 International (CC-BY-4.0), https://creativecommons.org/licenses/by/4.0/
+      ATTRIBUTION REQUIRED. Original model: moondream/parakeet-ultra (Moondream). MLX conversion: selcukkubur.
+      The weights are unmodified apart from renamed tensors and bfloat16 storage, as described on the conversion's
+      model card. subgen uses them for transcription only; the licensors do not endorse subgen.
+      If you redistribute subgen together with these weights, or publish output that must credit them, keep this notice.
+
+  Whisper large-v3 and large-v3-turbo  (OpenAI; MLX conversions by mlx-community)
+      Licence: MIT. Copyright (c) 2022 OpenAI.
+
+  Silero VAD  (snakers4/silero-vad, installed with the silero-vad pip package)
+      Licence: MIT. Copyright (c) 2020-present Silero Team.
+
+LIBRARIES (installed with pip, see requirements.txt)
+
+  mlx, mlx-whisper (MIT), parakeet-mlx (Apache-2.0), huggingface_hub (Apache-2.0), PyTorch (BSD-style and Apache-2.0 components, pulled
+  in by silero-vad).
+
+TOOLS invoked as separate programs (not linked, not bundled)
+
+  yt-dlp  (Unlicense / public domain, https://github.com/yt-dlp/yt-dlp): optional, fetches media from a link. You are
+      responsible for complying with the terms of service and copyright rules of any site you fetch from.
+  ffmpeg  (LGPL-2.1+ or GPL-2+ depending on how your build was configured): optional, used for audio extraction and the
+      muxed-video download. subgen only runs it as an external command. If your ffmpeg build includes GPL components
+      (for example x264/libx264 for playback transcoding), the GPL applies to that build, not to subgen; do not
+      redistribute such a build together with subgen without honouring the GPL for it.
+  claude  (Claude Code CLI, optional): only for the optional "suggest terms" feature; subject to its own terms.
+  macOS afconvert/afinfo/osascript: system tools used as fallbacks on macOS.
