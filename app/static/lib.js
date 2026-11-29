@@ -2,12 +2,15 @@
 
 export const splitTerms = (text) => text.split(/[\n,;]+/).map((term) => term.trim()).filter(Boolean);
 
+// Where the draft pass ends on the progress bar (mirrors STAGE_SPAN["consensus_turbo"]["to"] in app/lib.py).
+const DRAFT_AT_PERCENT = 50;
+
 export function describeMilestone(run, pass) {
   const id = `${run}:${pass ?? 0}`;
   if (run > 0)
     return { id, kind: "rerun", label: pass === 1 ? `↻ #${run} draft` : `↻ #${run}`, atPercent: null };
   if (pass === 1)
-    return { id, kind: "draft", label: "Draft", atPercent: stagePercent("consensus_turbo", 1) };
+    return { id, kind: "draft", label: "Draft", atPercent: DRAFT_AT_PERCENT };
   return { id, kind: "final", label: "Final", atPercent: 100 };
 }
 

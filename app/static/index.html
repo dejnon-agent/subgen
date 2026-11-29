@@ -227,7 +227,7 @@
           <option value="en">English (not benchmarked)</option>
           <option value="es">Español (not benchmarked)</option>
         </select>
-        <input id="url" type="url" inputmode="url" placeholder="https://example.com/video  (any link yt-dlp supports)" required aria-label="Video link">
+        <input id="url" type="url" inputmode="url" placeholder="https://example.com/video  (any link yt-dlp supports)" aria-label="Video link">
         <button id="fetch" type="button" class="btn">Fetch</button>
         <button id="upload" type="button" class="btn">Upload a file…</button>
         <input id="file" type="file" accept="video/*,audio/*,.mkv,.webm" hidden>
@@ -887,6 +887,7 @@
     showError("");
     const body = { url: $("url").value, language: $("language").value, prime: prime.value };
     const uploaded = !!lastState && lastState.upload === true && body.url.trim() === "";
+    if (!uploaded && body.url.trim() === "") return showError("Paste a link or upload a file first.");
     const sameLink = uploaded || (!!lastState && normUrl(lastState.url) === normUrl(body.url));
     const reuse = sameLink && (lastState.status === "ready" || lastState.canRetranscribe) ? lastState.id : null;
     setBusy("transcribe");
