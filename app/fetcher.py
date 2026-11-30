@@ -19,6 +19,13 @@ VIDEO_FORMAT = ("bv*[height<=480][ext=mp4]+ba[ext=m4a]/b[height<=480][ext=mp4]/"
                 "bv*[height<=480]+ba/b[height<=480]/b")
 
 
+def js_runtime_args(which: Callable[[str], str | None] = shutil.which) -> list[str]:
+    """Some sites need a JavaScript runtime to extract. yt-dlp enables only deno by default: use node when that is what we have."""
+    if which("deno") or not which("node"):
+        return []
+    return ["--js-runtimes", "node"]
+
+
 class FetchError(Exception):
     pass
 
@@ -38,12 +45,12 @@ def resolve_ytdlp(env: dict[str, str] | None = None) -> list[str] | None:
 
 
 def probe_argv(cmd: list[str], url: str) -> list[str]:
-    return [*cmd, "--flat-playlist", "--skip-download", "--no-warnings", "-J", url]
+    return [*cmd, *js_runtime_args(), "--flat-playlist", "--skip-download", "--no-warnings", "-J", url]
 
 
 def download_argv(cmd: list[str], url: str, dest_stem: str) -> list[str]:
     """dest_stem: path without extension; yt-dlp adds the real one."""
-    return [*cmd, "--no-playlist", "--no-warnings", "--newline", "-f", VIDEO_FORMAT,
+    return [*cmd, *js_runtime_args(), "--no-playlist", "--no-warnings", "--newline", "-f", VIDEO_FORMAT,
             "--merge-output-format", "mp4", "-o", f"{dest_stem}.%(ext)s", url]
 
 

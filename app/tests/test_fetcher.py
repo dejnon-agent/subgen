@@ -23,6 +23,14 @@ class Resolve(unittest.TestCase):
             self.assertIsNone(F.resolve_ytdlp({}))
 
 
+class JsRuntime(unittest.TestCase):
+    def test_uses_node_only_when_deno_is_absent(self):
+        have = lambda *names: (lambda name: f"/bin/{name}" if name in names else None)
+        self.assertEqual(F.js_runtime_args(have("node")), ["--js-runtimes", "node"])
+        self.assertEqual(F.js_runtime_args(have("deno", "node")), [])
+        self.assertEqual(F.js_runtime_args(have()), [])
+
+
 class Argv(unittest.TestCase):
     def test_probe_is_flat_and_site_agnostic(self):
         argv = F.probe_argv(["yt-dlp"], URL)

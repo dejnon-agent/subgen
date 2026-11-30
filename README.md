@@ -25,7 +25,7 @@ then paste a link or choose a file and press **Transcribe**.
 | Python 3.10+ (python.org installer is fine, no Xcode needed) | required |
 | ~6 GB free disk for the models | required |
 | `ffmpeg` | optional: needed for mkv/webm files, playback transcoding and the "video with subtitles" download. Without it, mp4/m4a/mov/mp3/wav still work through macOS `afconvert` |
-| `yt-dlp` | installed by `setup.sh`; only used for links |
+| `yt-dlp` | installed by `setup.sh`; only used for links. Some sites need a JavaScript runtime: `deno`, or `node` (subgen passes `--js-runtimes node` when only node is found). Sites change often, so keep it current: `.venv/bin/python -m pip install -U yt-dlp` |
 | `claude` CLI (Claude Code) | optional: powers "suggest terms". The buttons are disabled with a hint when it is absent |
 
 Everything else is the Python standard library and the packages in `requirements.txt`.
