@@ -7,6 +7,10 @@ Languages: **French** (benchmarked), **English** and **Spanish** (same pipeline,
 
 > **Platform:** Apple Silicon Macs only for now (MLX). Intel Macs, Linux and Windows are not supported yet.
 
+![subgen: pipeline map, priming terms, review player and downloads](docs/screenshot.png)
+
+*A finished job: the pipeline map, the Draft and Final milestones on the review bar, priming terms, and the downloads. (Synthetic demo clip.)*
+
 ## Quickstart
 
 ```sh
@@ -16,6 +20,21 @@ Languages: **French** (benchmarked), **English** and **Spanish** (same pipeline,
 
 Open the page, check the **Models** panel, press **Download** for anything missing (about 6 GB in total, once),
 then paste a link or choose a file and press **Transcribe**.
+
+### Let a coding agent do it
+
+Paste this into Claude Code (or any coding agent) from an empty folder:
+
+```text
+Install and run subgen on this Mac (Apple Silicon only).
+1. Clone the repo into ./subgen and cd into it.
+2. Check `python3 --version`. If it is older than 3.10, look for a newer one (python.org installer or an existing
+   brew/pyenv python) and use it via `PYTHON=/path/to/python3 ./setup.sh`. Ask me before installing anything system-wide.
+3. Run ./setup.sh (creates .venv, installs requirements.txt), then ./run.sh.
+4. Open http://localhost:4331, check the Models panel and tell me which models are missing and how big they are
+   (about 6 GB total). Ask me before pressing Download.
+5. Report the URL and anything that failed.
+```
 
 ## Requirements
 
