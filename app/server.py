@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Transcription web UI: one link (or file) in, streamed subtitles out. Stdlib only.
 
-Run: python app/server.py        (binds $HOST:$PORT, default 0.0.0.0:4330)
+Run: python app/server.py        (binds $HOST:$PORT, default 0.0.0.0:4331)
 
   link   → yt-dlp (fetcher.py) → media          upload → media (POST /api/uploads, raw body)
          → pipeline/run_ab_engine.py (passes 1,2,3 + word-turbofb-tb, generic mode + your terms)
@@ -1208,7 +1208,7 @@ def main() -> None:
     sweep_orphans()
     scales = load_scales()
     host = os.environ.get("HOST", "0.0.0.0")
-    port = int(os.environ.get("PORT", "4330"))
+    port = int(os.environ.get("PORT", "4331"))
     server = make_server(host, port)
     print(f"subgen web UI → http://{host}:{server.server_address[1]}  (passes {PASSES}, vote {VOTE}, data {DATA})", flush=True)
     try:

@@ -11,7 +11,7 @@ Languages: **French** (benchmarked), **English** and **Spanish** (same pipeline,
 
 ```sh
 ./setup.sh     # creates .venv and installs the Python packages (needs Python 3.10+)
-./run.sh       # starts the UI on http://localhost:4330  (HOST, PORT, SUBGEN_DATA are configurable)
+./run.sh       # starts the UI on http://localhost:4331  (HOST, PORT, SUBGEN_DATA are configurable)
 ```
 
 Open the page, check the **Models** panel, press **Download** for anything missing (about 6 GB in total, once),
