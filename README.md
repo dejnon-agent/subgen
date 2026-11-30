@@ -21,6 +21,8 @@ Languages: **French** (benchmarked), **English** and **Spanish** (same pipeline,
 Open the page, check the **Models** panel, press **Download** for anything missing (about 6 GB in total, once),
 then paste a link or choose a file and press **Transcribe**.
 
+Finished jobs (media, transcript, re-run) are kept for 2 hours under `data/` and survive a restart of the server; after that they are deleted. Downloads are yours to keep.
+
 ### Let a coding agent do it
 
 Paste this into Claude Code (or any coding agent) from an empty folder:

@@ -176,6 +176,7 @@ class Job:
     transcribe_ended_at: float | None = None
     gpu_busy: bool = False
     retained: bool = False
+    expires_at: float = 0.0
     expiry: threading.Timer | None = None
     cues: list[dict[str, Any]] = field(default_factory=list)
     srt: str | None = None
@@ -412,6 +413,68 @@ def remove_artifacts(job_id: str) -> None:
                         pass
 
 
+def sidecar_path(job_id: str) -> Path:
+    return MEDIA / f"{job_id}.job.json"
+
+
+def job_record(job: Job) -> dict[str, Any]:
+    """What survives a server restart: enough to show the finished job and to re-run it."""
+    return {
+        "id": job.id, "url": job.url, "language": job.language, "source": job.source, "status": job.status,
+        "fetch_only": job.fetch_only, "prime": job.prime, "title": job.title, "meta": job.meta, "runs": job.runs,
+        "milestones": job.milestones, "audio_seconds": job.audio_seconds, "error": job.error, "notice": job.notice,
+        "started_at": job.started_at, "transcribe_started_at": job.transcribe_started_at,
+        "transcribe_ended_at": job.transcribe_ended_at, "expires_at": job.expires_at,
+    }
+
+
+def job_from_record(rec: dict[str, Any], media_file: Path) -> Job:
+    keys = ("id", "url", "language", "source", "status", "fetch_only", "prime", "title", "meta", "runs", "milestones",
+            "audio_seconds", "error", "notice", "started_at", "transcribe_started_at", "transcribe_ended_at", "expires_at")
+    job = Job(**{k: rec[k] for k in keys if k in rec})
+    job.media_file, job.media_ready = media_file, True
+    job.percent = 100 if job.status == "done" else 0
+    return job
+
+
+def save_job(job: Job) -> None:
+    path = sidecar_path(job.id)
+    tmp = path.with_suffix(".tmp")
+    try:
+        tmp.write_text(json.dumps(job_record(job), ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass  # persistence is best-effort: the job still works until the server stops
+
+
+def restore_jobs() -> None:
+    """Re-adopt jobs left on disk by a previous run, unless they expired or lost their media."""
+    try:
+        names = sorted(os.listdir(MEDIA))
+    except OSError:
+        return
+    for name in names:
+        if not name.endswith(".job.json"):
+            continue
+        try:
+            rec = json.loads((MEDIA / name).read_text(encoding="utf-8"))
+            job_id = rec["id"]
+            media = find_media(Job(id=job_id, url="", language="", source="", status="", fetch_only=False))
+            left = rec.get("expires_at", 0) - time.time()
+            if media is None or left <= 0 or not UUID_PREFIX.match(job_id):
+                remove_artifacts(job_id)
+                continue
+            job = job_from_record(rec, media)
+            final = srt_path(job)
+            if final.exists():
+                job.srt = final.read_text(encoding="utf-8", errors="replace")
+                job.cues, job.srt_mtime = lib.parse_srt(job.srt), final.stat().st_mtime_ns
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        jobs[job.id] = job
+        retain(job, left)
+
+
 def discard(job: Job) -> None:
     if job.expiry:
         job.expiry.cancel()
@@ -422,17 +485,19 @@ def discard(job: Job) -> None:
     remove_artifacts(job.id)
 
 
-def retain(job: Job) -> None:
+def retain(job: Job, seconds: float = RETAIN_S) -> None:
     job.retained = True
+    job.expires_at = time.time() + seconds
     if job.expiry:
         job.expiry.cancel()
-    job.expiry = threading.Timer(RETAIN_S, discard, args=(job,))
+    job.expiry = threading.Timer(seconds, discard, args=(job,))
     job.expiry.daemon = True
     job.expiry.start()
+    save_job(job)
 
 
 def sweep_orphans() -> None:
-    """Jobs die with the server, so anything of ours left on disk is an orphan."""
+    """Anything of ours left on disk that no restored job owns is an orphan."""
     for directory, only_uuid in ((MEDIA, False), (RUNS, True)):
         try:
             names = os.listdir(directory)
@@ -440,6 +505,8 @@ def sweep_orphans() -> None:
             continue
         for name in names:
             if only_uuid and not UUID_PREFIX.match(name):
+                continue
+            if any(name.startswith(job_id) for job_id in jobs):
                 continue
             target = directory / name
             if target.is_dir() and not target.is_symlink():
@@ -1205,6 +1272,7 @@ def main() -> None:
     global scales
     MEDIA.mkdir(parents=True, exist_ok=True)
     RUNS.mkdir(parents=True, exist_ok=True)
+    restore_jobs()
     sweep_orphans()
     scales = load_scales()
     host = os.environ.get("HOST", "0.0.0.0")

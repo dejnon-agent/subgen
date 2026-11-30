@@ -233,5 +233,78 @@ class Routes(ServerCase):
         self.wait_state(body["id"], lambda s: s["status"] == "done")
 
 
+class Persistence(unittest.TestCase):
+    """A finished job survives a server restart: state, transcript and downloads."""
+
+    def start(self, tmp, port):
+        fake = tmp / "fake-python"
+        env = {**os.environ, "PORT": str(port), "HOST": "127.0.0.1", "SUBGEN_DATA": str(tmp / "data"),
+               "SUBGEN_PYTHON": str(fake), "SUBGEN_NO_SUGGEST": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+        proc = subprocess.Popen([sys.executable, "-B", str(APP / "server.py")], env=env,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(100):
+            try:
+                self.get(port, "/api/pipeline")
+                return proc
+            except OSError:
+                time.sleep(0.1)
+        proc.kill()
+        raise RuntimeError("server did not start")
+
+    @staticmethod
+    def get(port, path, method="GET", raw=None):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+        conn.request(method, path, body=raw)
+        resp = conn.getresponse()
+        payload = resp.read()
+        conn.close()
+        return resp.status, payload
+
+    def settled_state(self, port, job_id, want):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=25)
+        conn.request("GET", f"/api/jobs/{job_id}/events")
+        resp = conn.getresponse()
+        event, deadline = None, time.time() + 25
+        while time.time() < deadline:
+            line = resp.fp.readline().decode().rstrip("\n")
+            if line.startswith("event: "):
+                event = line[7:]
+            elif line.startswith("data: ") and event == "state":
+                state = json.loads(line[6:])
+                if state["status"] == want:
+                    conn.close()
+                    return state
+        conn.close()
+        self.fail(f"never reached {want}")
+
+    def test_finished_job_survives_restart(self):
+        tmp = Path(tempfile.mkdtemp(prefix="subgen_persist_test_"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        (tmp / "fake-python").write_text(FAKE)
+        (tmp / "fake-python").chmod(0o755)
+        port = free_port()
+        proc = self.start(tmp, port)
+        try:
+            status, body = self.get(port, "/api/uploads?name=clip.mp3&language=en&prime=Zorbak", "POST", b"ID3" + b"\0" * 2000)
+            self.assertEqual(status, 202, body)
+            job_id = json.loads(body)["id"]
+            self.settled_state(port, job_id, "done")
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+        port = free_port()
+        proc = self.start(tmp, port)
+        try:
+            state = self.settled_state(port, job_id, "done")
+            self.assertTrue(state["canRetranscribe"])
+            self.assertEqual(state["language"], "en")
+            status, srt = self.get(port, f"/api/jobs/{job_id}/srt")
+            self.assertEqual(status, 200)
+            self.assertIn(b"final en", srt)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
 if __name__ == "__main__":
     unittest.main()
